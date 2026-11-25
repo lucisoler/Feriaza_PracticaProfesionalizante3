@@ -1,0 +1,34 @@
+{
+    "sqltools.connections": [
+        {
+            "name": "Feriaza MySQL (servidor)",
+            "driver": "MySQL",
+            "server": "127.0.0.1",
+            "port": 3307,
+            "database": "mysql",
+            "username": "root",
+            "askForPassword": true,
+            "previewLimit": 50,
+            "ssh": "Disabled",
+            "mysqlOptions": {
+                "authProtocol": "default",
+                "enableSsl": "Disabled"
+            }
+        },
+        {
+            "name": "Feriaza feria_plaza",
+            "driver": "MySQL",
+            "server": "127.0.0.1",
+            "port": 3307,
+            "database": "feria_plaza",
+            "username": "root",
+            "askForPassword": true,
+            "previewLimit": 50,
+            "ssh": "Disabled",
+            "mysqlOptions": {
+                "authProtocol": "default",
+                "enableSsl": "Disabled"
+            }
+        }
+    ]
+}
