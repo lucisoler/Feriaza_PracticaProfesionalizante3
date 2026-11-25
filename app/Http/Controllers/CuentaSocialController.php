@@ -34,14 +34,20 @@ class CuentaSocialController extends Controller
             ]);
         }
 
-        return Socialite::driver($proveedor)->redirect();
+        return Socialite::driver($proveedor)
+            ->redirectUrl($this->urlDeRetorno($proveedor))
+            ->redirect();
     }
 
     public function callback(Request $request, string $proveedor): RedirectResponse
     {
         try {
-            $usuario = Socialite::driver($proveedor)->user();
-        } catch (Throwable) {
+            $usuario = Socialite::driver($proveedor)
+                ->redirectUrl($this->urlDeRetorno($proveedor))
+                ->user();
+        } catch (Throwable $e) {
+            report($e);
+
             return redirect('/')->withErrors([
                 'social' => 'No pudimos conectar con '.Str::ucfirst($proveedor).'. Probá de nuevo.',
             ]);
@@ -137,5 +143,10 @@ class CuentaSocialController extends Controller
         $partes = explode(' ', trim((string) $usuario->getName()), 2);
 
         return [$partes[0] ?? '', $partes[1] ?? ''];
+    }
+
+    private function urlDeRetorno(string $proveedor): string
+    {
+        return url("/auth/{$proveedor}/callback");
     }
 }

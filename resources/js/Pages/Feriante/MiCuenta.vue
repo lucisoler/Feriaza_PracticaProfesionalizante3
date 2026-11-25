@@ -174,7 +174,7 @@
         <hr class="fz-separador" />
         <p class="fz-ayuda">Si no vas a participar más, podés darte de baja. Se liberan tus mesas y se borran tus datos.</p>
         <div class="fz-acciones">
-          <button type="button" class="fz-boton-peligro" @click="cancelarInscripcion">Cancelar mi inscripción</button>
+          <button type="button" class="fz-boton-peligro" @click="cancelarInscripcion">Eliminar mi cuenta</button>
         </div>
       </div>
     </section>
@@ -273,9 +273,9 @@ function cerrarSesion() {
 
 async function cancelarInscripcion() {
   const confirmado = await pedirConfirmacion({
-    titulo: 'Darte de baja',
+    titulo: 'Eliminar mi cuenta',
     mensaje: 'Se borran tus datos y se liberan tus mesas. Esta acción no se puede deshacer.',
-    textoConfirmar: 'Darme de baja',
+    textoConfirmar: 'Eliminar mi cuenta',
     peligro: true,
   })
   if (confirmado) {

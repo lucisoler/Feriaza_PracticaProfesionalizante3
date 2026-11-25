@@ -25,10 +25,10 @@ class CuentaSocialTest extends TestCase
 
     private function simularProveedor(string $id, ?string $email, string $nombre = 'Ana Gómez'): void
     {
-        $usuario = (new UsuarioSocial())->map(['id' => $id, 'email' => $email, 'name' => $nombre]);
+        $usuario = (new UsuarioSocial)->map(['id' => $id, 'email' => $email, 'name' => $nombre]);
         $usuario->setRaw([]);
 
-        Socialite::shouldReceive('driver->user')->andReturn($usuario);
+        Socialite::shouldReceive('driver->redirectUrl->user')->andReturn($usuario);
     }
 
     public function test_sin_credenciales_configuradas_vuelve_al_login_con_un_aviso(): void
@@ -100,5 +100,14 @@ class CuentaSocialTest extends TestCase
     {
         $this->get('/registro/social')->assertRedirect('/');
         $this->post('/registro/social', [])->assertRedirect('/');
+    }
+
+    public function test_si_google_falla_vuelve_al_login_con_un_aviso(): void
+    {
+        Socialite::shouldReceive('driver->redirectUrl->user')->andThrow(new \RuntimeException('oauth'));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect('/')
+            ->assertSessionHasErrors('social');
     }
 }
