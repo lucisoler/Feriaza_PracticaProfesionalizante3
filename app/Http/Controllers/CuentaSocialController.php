@@ -41,9 +41,7 @@ class CuentaSocialController extends Controller
     {
         try {
             $usuario = Socialite::driver($proveedor)->user();
-        } catch (Throwable $error) {
-            report($error);
-
+        } catch (Throwable) {
             return redirect('/')->withErrors([
                 'social' => 'No pudimos conectar con '.Str::ucfirst($proveedor).'. Probá de nuevo.',
             ]);
