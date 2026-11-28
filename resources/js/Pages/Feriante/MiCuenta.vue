@@ -63,17 +63,6 @@
                 {{ i.mesa ? `Mesa N° ${i.mesa}` : (feriante.categoria?.recibe_mesa === false ? 'Traés tu mesa' : 'Sin mesa') }}
               </p>
 
-              <!-- Reconfirmación 72 horas antes del día que le toca -->
-              <p v-if="i.confirmacion === 'confirmada'" class="fz-secundario" style="margin: 0.15rem 0 0">
-                Puesto reconfirmado.
-              </p>
-              <form v-else-if="i.puede_reconfirmar" class="fz-fila" style="margin-top: 0.4rem; flex-wrap: wrap" @submit.prevent="reconfirmar(i)">
-                <button type="submit" class="fz-boton-chico">Reconfirmar puesto</button>
-              </form>
-              <p v-else-if="i.vencida" class="fz-error" style="margin: 0.15rem 0 0">No reconfirmaste el puesto.</p>
-              <p v-else class="fz-secundario" style="margin: 0.15rem 0 0">
-                Reconfirmá tu puesto desde el {{ formatoDia(i.reconfirmacion_desde.slice(0, 10)).toLowerCase() }} a las {{ i.reconfirmacion_desde.slice(11) }}.
-              </p>
             </div>
             <div class="fz-acciones-fila">
               <span class="fz-estado" :class="`fz-estado-${i.estado}`">{{ i.estado }}</span>
@@ -235,10 +224,6 @@ async function cederLugar(inscripcion) {
   if (confirmado) {
     router.patch(`/mi-cuenta/inscripciones/${inscripcion.id}/ceder-lugar`, {}, { preserveScroll: true })
   }
-}
-
-function reconfirmar(inscripcion) {
-  router.patch(`/mi-cuenta/inscripciones/${inscripcion.id}/reconfirmar`, {}, { preserveScroll: true })
 }
 
 const form = useForm({

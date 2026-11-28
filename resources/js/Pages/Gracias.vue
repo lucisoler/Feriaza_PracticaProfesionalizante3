@@ -9,7 +9,6 @@
         <h1 class="fz-titulo">¡Listo, ya estás inscripto!</h1>
         <p class="fz-ayuda">
           Tu inscripción y tu mesa quedaron registradas, y le avisamos al coordinador por correo.
-          Acordate de reconfirmar tu puesto desde “Mi cuenta” 72 horas antes del evento.
         </p>
 
         <div class="fz-acciones">
