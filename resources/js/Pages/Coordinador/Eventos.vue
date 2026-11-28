@@ -8,6 +8,7 @@
 
         <div class="fz-tarjeta-cuerpo">
           <h1 class="fz-titulo">Eventos</h1>
+          <p class="fz-secundario">Al crear un evento pasás al plano limpio para dibujar las secciones en cuadrado o a dedo.</p>
           <p v-if="$page.props.flash?.success" class="fz-aviso">{{ $page.props.flash.success }}</p>
           <p v-if="$page.props.errors.evento" class="fz-error" role="alert">{{ $page.props.errors.evento }}</p>
 
@@ -86,7 +87,8 @@
                 <td data-etiqueta="Inscripciones">{{ e.inscripciones_count }}</td>
                 <td class="fz-celda-acciones">
                   <div class="fz-acciones-fila">
-                    <Link :href="`/coordinador/eventos/${e.id}`" class="fz-accion fz-accion-aprobar">Ver plano</Link>
+                    <Link :href="`/coordinador/plano?lugar=${e.lugar?.slug}`" class="fz-accion fz-accion-aprobar">Organizar plano</Link>
+                    <Link :href="`/coordinador/eventos/${e.id}`" class="fz-accion fz-accion-aprobar">Ver ocupación</Link>
                     <button type="button" class="fz-accion fz-accion-editar" @click="editar(e)">Editar</button>
                     <button type="button" class="fz-accion fz-accion-eliminar" @click="eliminar(e)">Eliminar</button>
                   </div>
@@ -140,9 +142,11 @@ function cancelarEdicion() {
 }
 
 function guardar() {
-  const opciones = { preserveScroll: true, onSuccess: cancelarEdicion }
-  if (editando.value) form.patch(`/coordinador/eventos/${editando.value}`, opciones)
-  else form.post('/coordinador/eventos', opciones)
+  if (editando.value) {
+    form.patch(`/coordinador/eventos/${editando.value}`, { preserveScroll: true, onSuccess: cancelarEdicion })
+    return
+  }
+  form.post('/coordinador/eventos')
 }
 
 async function eliminar(e) {

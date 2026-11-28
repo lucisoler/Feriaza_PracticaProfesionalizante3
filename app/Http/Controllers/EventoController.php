@@ -22,19 +22,21 @@ class EventoController extends Controller
     public function index(): Response
     {
         return Inertia::render('Coordinador/Eventos', [
-            'eventos' => Evento::with('lugar:id,nombre')
+            'eventos' => Evento::with('lugar:id,nombre,slug')
                 ->withCount('inscripciones')
                 ->orderByDesc('fecha_inicio')
                 ->get(),
-            'lugares' => Lugar::orderBy('id')->get(['id', 'nombre']),
+            'lugares' => Lugar::orderBy('id')->get(['id', 'nombre', 'slug']),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        Evento::create($this->validar($request));
+        $evento = Evento::create($this->validar($request));
+        $lugar = Lugar::findOrFail($evento->lugar_id);
 
-        return back()->with('success', 'Evento creado.');
+        return redirect('/coordinador/plano?lugar='.$lugar->slug)
+            ->with('success', 'Evento creado. Dibujá las secciones en el plano (cuadrado o a dedo).');
     }
 
     public function update(Request $request, Evento $evento): RedirectResponse

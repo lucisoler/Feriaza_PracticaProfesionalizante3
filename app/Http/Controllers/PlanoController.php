@@ -48,8 +48,24 @@ class PlanoController extends Controller
     {
         $data = $request->validate($this->reglasSeccion(parcial: true));
 
-        $this->validarDentroDelPlano($seccion->lugar, array_merge($seccion->only(['x', 'y', 'ancho', 'alto']), $data));
+        $rect = array_merge($seccion->only(['x', 'y', 'ancho', 'alto']), $data);
+        $this->validarDentroDelPlano($seccion->lugar, $rect);
+
+        if (! array_key_exists('puntos', $data) && is_array($seccion->puntos) && count($seccion->puntos) >= 3) {
+            $data['puntos'] = $this->escalarPuntos($seccion->puntos, $seccion->only(['x', 'y', 'ancho', 'alto']), $rect);
+        }
+
+        $dx = $rect['x'] - $seccion->x;
+        $dy = $rect['y'] - $seccion->y;
+        $puestos = $seccion->puestos()->get();
+
         $seccion->update($data);
+
+        if ($dx !== 0 || $dy !== 0) {
+            foreach ($puestos as $puesto) {
+                $puesto->update(['x' => $puesto->x + $dx, 'y' => $puesto->y + $dy]);
+            }
+        }
 
         return back()->with('success', 'Sección actualizada.');
     }
@@ -83,7 +99,6 @@ class PlanoController extends Controller
                 'lugar_id' => $seccion->lugar_id,
                 'seccion_id' => $seccion->id,
                 'numero' => $seccion->lugar->siguienteNumero(),
-                'estado' => 'libre',
             ] + $punto);
         }
 
@@ -112,7 +127,6 @@ class PlanoController extends Controller
             'lugar_id' => $lugar->id,
             'seccion_id' => $seccion->id,
             'numero' => $lugar->siguienteNumero(),
-            'estado' => 'libre',
             'x' => $data['x'],
             'y' => $data['y'],
         ]);
@@ -174,7 +188,27 @@ class PlanoController extends Controller
             'y' => "{$req}|integer|min:0",
             'ancho' => "{$req}|integer|min:20",
             'alto' => "{$req}|integer|min:20",
+            'puntos' => 'nullable|array|min:3',
+            'puntos.*.x' => 'required_with:puntos|numeric',
+            'puntos.*.y' => 'required_with:puntos|numeric',
         ];
+    }
+
+    /**
+     * @param  array<int, array{x: int|float, y: int|float}>  $puntos
+     * @param  array{x: int, y: int, ancho: int, alto: int}  $antes
+     * @param  array{x: int, y: int, ancho: int, alto: int}  $despues
+     * @return array<int, array{x: int, y: int}>
+     */
+    private function escalarPuntos(array $puntos, array $antes, array $despues): array
+    {
+        $sx = $antes['ancho'] > 0 ? $despues['ancho'] / $antes['ancho'] : 1;
+        $sy = $antes['alto'] > 0 ? $despues['alto'] / $antes['alto'] : 1;
+
+        return array_map(fn (array $p) => [
+            'x' => (int) round($despues['x'] + ($p['x'] - $antes['x']) * $sx),
+            'y' => (int) round($despues['y'] + ($p['y'] - $antes['y']) * $sy),
+        ], $puntos);
     }
 
     private function validarDentroDelPlano(Lugar $lugar, array $rect): void

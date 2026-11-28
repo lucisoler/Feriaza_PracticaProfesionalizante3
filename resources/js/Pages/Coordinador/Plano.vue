@@ -42,6 +42,7 @@
                 @deseleccionar="deseleccionar"
                 @agregar-mesa="agregarMesa"
                 @mover-mesa="moverMesa"
+                @actualizar-seccion="actualizarSeccion"
                 @dibujar-seccion="r => { borrador = r; deseleccionar() }"
               />
             </div>
@@ -126,10 +127,10 @@
               <div v-else class="fz-caja">
                 <h2 class="fz-subtitulo">Cómo armar la feria</h2>
                 <ol class="fz-pasos-ayuda">
-                  <li>Con <strong>Dibujar sección</strong> marcá un rectángulo en el plano y asignale una categoría (toma su color).</li>
-                  <li>Marcá como <strong>no disponible</strong> lo que no se usa: monumento, juegos, laguna… se ve negro con rayas grises.</li>
+                  <li>El plano arranca limpio. Con <strong>Dibujar cuadrado</strong> o <strong>Dibujar a dedo</strong> marcá cada zona del evento y asignale una categoría.</li>
+                  <li>Marcá como <strong>no disponible</strong> lo que no se usa: se ve negro con rayas grises.</li>
                   <li>Elegí una sección y usá <strong>Distribuir</strong>, o con <strong>Agregar mesa</strong> tocá donde va cada una.</li>
-                  <li>Con <strong>Seleccionar y mover</strong> arrastrá las mesas para acomodarlas.</li>
+                  <li>Con <strong>Seleccionar y mover</strong> arrastrá las mesas para acomodarlas. Esa organización es la que ven los feriantes al inscribirse.</li>
                 </ol>
               </div>
 
@@ -182,18 +183,20 @@ const erroresPlano = computed(() => {
 const herramientas = [
   { modo: 'editar', texto: 'Seleccionar y mover' },
   { modo: 'agregar', texto: 'Agregar mesa' },
-  { modo: 'dibujar', texto: 'Dibujar sección' },
+  { modo: 'dibujar', texto: 'Dibujar cuadrado' },
+  { modo: 'dibujar-dedo', texto: 'Dibujar a dedo' },
 ]
 const modo = ref('editar')
 const ayudaModo = computed(() => ({
-  editar: 'Tocá una sección o una mesa para editarla. Arrastrá las mesas para moverlas.',
+  editar: 'Tocá una sección o una mesa para editarla. Arrastrá la sección o sus esquinas para ubicarla en el mapa, y las mesas para acomodarlas.',
   agregar: 'Tocá dentro de una sección disponible para poner una mesa nueva.',
-  dibujar: 'Presioná y arrastrá sobre el plano para marcar el rectángulo de la sección.',
+  dibujar: 'Presioná y arrastrá para marcar un rectángulo de sección.',
+  'dibujar-dedo': 'Presioná y deslizá el dedo o el mouse para trazar la forma de la sección.',
 }[modo.value]))
 
 function cambiarModo(m) {
   modo.value = m
-  if (m !== 'dibujar') borrador.value = null
+  if (m !== 'dibujar' && m !== 'dibujar-dedo') borrador.value = null
 }
 
 // Selección por id, para que siga apuntando a los datos nuevos después de cada recarga
@@ -243,6 +246,10 @@ function guardarSeccion() {
   formSeccion
     .transform(d => ({ nombre: d.nombre, categoria_id: d.categoria_id, disponible: !d.no_disponible }))
     .patch(`/coordinador/secciones/${seccionActivaId.value}`, opciones)
+}
+
+function actualizarSeccion({ id, x, y, ancho, alto }) {
+  router.patch(`/coordinador/secciones/${id}`, { x, y, ancho, alto }, opciones)
 }
 
 const formNueva = useForm({ nombre: '', categoria_id: null, no_disponible: false })

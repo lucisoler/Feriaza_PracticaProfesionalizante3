@@ -4,8 +4,7 @@
       <button type="button" class="fz-boton-chico" :aria-pressed="vista === 'plano'" @click="vista = 'plano'">Plano</button>
       <button type="button" class="fz-boton-chico" :aria-pressed="vista === 'satelite'" @click="vista = 'satelite'">Satélite</button>
     </div>
-    <MapaSatelital v-if="vista === 'satelite'" :slug="lugar.slug" />
-    <div v-show="vista === 'plano'" class="fz-plano" :class="{ 'fz-plano-ajustado': ajustado }">
+    <div class="fz-plano" :class="{ 'fz-plano-ajustado': ajustado }">
     <div class="fz-plano-relativo">
     <svg
       ref="svg"
@@ -28,13 +27,34 @@
         </pattern>
       </defs>
 
-      <!-- Dibujo de base del lugar (calles, veredas, senderos, árboles) -->
-      <component :is="base" />
+      <!-- Foto del plano o la vista satélite; las secciones y mesas van encima en las dos vistas -->
+      <image
+        v-if="vista === 'satelite'"
+        :href="fotoSatelital"
+        x="0"
+        y="0"
+        :width="lugar.ancho"
+        :height="lugar.alto"
+        preserveAspectRatio="xMidYMid meet"
+      />
+      <component v-else :is="base" />
 
       <!-- Secciones -->
-      <g v-for="s in lugar.secciones" :key="`s${s.id}`" class="fz-plano-seccion" @click.stop="alTocarSeccion(s, $event)">
+      <g v-for="s in lugar.secciones" :key="`s${s.id}`" class="fz-plano-seccion" @pointerdown.stop="alPresionarSeccion(s, $event)" @click.stop="alTocarSeccion(s, $event)">
+        <path
+          v-if="puntosDe(s)"
+          :d="dPoligono(puntosDe(s))"
+          :fill="s.disponible ? colorSeccion(s) : `url(#${idRayas})`"
+          :fill-opacity="s.disponible ? 0.2 : 0.94"
+          :stroke="s.id === seccionActiva ? '#d9a21b' : (s.disponible ? colorSeccion(s) : '#151515')"
+          :stroke-width="s.id === seccionActiva ? 4 : 2"
+          :stroke-dasharray="s.id === seccionActiva ? '8 5' : null"
+        >
+          <title>{{ s.nombre }}{{ s.disponible ? ` · ${nombreCategoria(s)}` : ' · no disponible' }}</title>
+        </path>
         <rect
-          :x="s.x" :y="s.y" :width="s.ancho" :height="s.alto" rx="4"
+          v-else
+          :x="rectDe(s).x" :y="rectDe(s).y" :width="rectDe(s).ancho" :height="rectDe(s).alto" rx="4"
           :fill="s.disponible ? colorSeccion(s) : `url(#${idRayas})`"
           :fill-opacity="s.disponible ? 0.2 : 0.94"
           :stroke="s.id === seccionActiva ? '#d9a21b' : (s.disponible ? colorSeccion(s) : '#151515')"
@@ -45,12 +65,12 @@
         </rect>
         <text
           v-if="!s.disponible"
-          :x="s.x + s.ancho / 2" :y="s.y + s.alto / 2"
+          :x="rectDe(s).x + rectDe(s).ancho / 2" :y="rectDe(s).y + rectDe(s).alto / 2"
           class="fz-plano-etiqueta-bloqueada" text-anchor="middle" dominant-baseline="middle"
         >{{ s.nombre }}</text>
         <text
           v-else-if="mesasDe(s).length === 0"
-          :x="s.x + s.ancho / 2" :y="s.y + s.alto / 2"
+          :x="rectDe(s).x + rectDe(s).ancho / 2" :y="rectDe(s).y + rectDe(s).alto / 2"
           class="fz-plano-etiqueta" text-anchor="middle" dominant-baseline="middle"
         >{{ s.nombre }}</text>
       </g>
@@ -81,12 +101,30 @@
       </g>
 
       <!-- Sección que se está dibujando o que espera nombre -->
+      <path
+        v-if="trazoDedo"
+        :d="dPoligono(trazoDedo)"
+        fill="#d9a21b" fill-opacity="0.18" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
+        pointer-events="none"
+      />
       <rect
-        v-if="rectDibujo"
+        v-else-if="rectDibujo"
         :x="rectDibujo.x" :y="rectDibujo.y" :width="rectDibujo.ancho" :height="rectDibujo.alto"
         fill="#d9a21b" fill-opacity="0.18" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
         pointer-events="none"
       />
+
+      <!-- Mangos para mover y redimensionar la sección elegida -->
+      <g v-if="modo === 'editar' && seccionConMangos" pointer-events="all">
+        <rect
+          v-for="m in mangosDe(seccionConMangos)"
+          :key="m.tipo"
+          :x="m.x - 6" :y="m.y - 6" width="12" height="12"
+          fill="#fff" stroke="#d9a21b" stroke-width="2"
+          :style="{ cursor: m.cursor }"
+          @pointerdown.stop="alPresionarMango(seccionConMangos, m.tipo, $event)"
+        />
+      </g>
     </svg>
       <!-- Cuadro con los datos de la mesa seleccionada, ubicado encima de la mesa -->
       <div
@@ -105,11 +143,20 @@
 import { computed, ref, watch } from 'vue'
 import PlazaCentralBase from './planos/PlazaCentralBase.vue'
 import PulmonVerdeBase from './planos/PulmonVerdeBase.vue'
-import MapaSatelital from './MapaSatelital.vue'
+import VirgenDelValleBase from './planos/VirgenDelValleBase.vue'
+const SATELITALES = {
+  'plaza-central': '/planos/plaza-central-satelite.jpg',
+  'pulmon-verde': '/planos/pulmon-verde-satelite.jpg',
+  'virgen-del-valle': '/planos/virgen-del-valle-satelite.jpg',
+}
 
 const MESA_W = 26
 const MESA_H = 18
-const BASES = { 'plaza-central': PlazaCentralBase, 'pulmon-verde': PulmonVerdeBase }
+const BASES = {
+  'plaza-central': PlazaCentralBase,
+  'pulmon-verde': PulmonVerdeBase,
+  'virgen-del-valle': VirgenDelValleBase,
+}
 
 const props = defineProps({
   // { nombre, slug, ancho, alto, secciones: [...], puestos: [...] }
@@ -131,7 +178,7 @@ const props = defineProps({
   ajustado: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['elegir-mesa', 'elegir-seccion', 'agregar-mesa', 'mover-mesa', 'dibujar-seccion', 'deseleccionar'])
+const emit = defineEmits(['elegir-mesa', 'elegir-seccion', 'agregar-mesa', 'mover-mesa', 'actualizar-seccion', 'dibujar-seccion', 'deseleccionar'])
 
 // Cada plano en la página necesita su propio id de patrón
 const idRayas = `fz-rayas-${Math.random().toString(36).slice(2, 8)}`
@@ -140,6 +187,7 @@ const svg = ref(null)
 const vista = ref('plano')
 
 const base = computed(() => BASES[props.lugar.slug] ?? null)
+const fotoSatelital = computed(() => SATELITALES[props.lugar.slug] ?? SATELITALES['plaza-central'])
 
 // Mesa seleccionada, para ubicar sobre ella el cuadro con sus datos
 const puestoSeleccionado = computed(() =>
@@ -239,7 +287,10 @@ function etiquetaMesa(p) {
 
 // Posición en unidades del plano a partir del puntero
 function punto(evento) {
-  const ctm = svg.value.getScreenCTM()
+  const ctm = svg.value?.getScreenCTM()
+  if (!ctm) {
+    return { x: 0, y: 0 }
+  }
   const pt = new DOMPoint(evento.clientX, evento.clientY).matrixTransform(ctm.inverse())
   return {
     x: Math.round(Math.min(Math.max(pt.x, 0), props.lugar.ancho)),
@@ -253,18 +304,150 @@ watch(() => props.lugar.puestos, () => { movidas.value = {} })
 
 const arrastre = ref(null) // { id, inicio, actual, movio }
 const dibujo = ref(null)   // { inicio, actual }
+const arrastreSeccion = ref(null) // { id, tipo, inicio, original, actual, movio }
+const seccionMovida = ref(null)
+
+watch(() => props.lugar.secciones, () => { seccionMovida.value = null })
+
+function rectDe(s) {
+  if (arrastreSeccion.value?.id === s.id) {
+    return arrastreSeccion.value.actual
+  }
+  if (seccionMovida.value?.id === s.id) {
+    return seccionMovida.value
+  }
+  return { x: s.x, y: s.y, ancho: s.ancho, alto: s.alto }
+}
+
+function puntosDe(s) {
+  if (!Array.isArray(s.puntos) || s.puntos.length < 3) {
+    return null
+  }
+  const r = rectDe(s)
+  if (r.x === s.x && r.y === s.y && r.ancho === s.ancho && r.alto === s.alto) {
+    return s.puntos
+  }
+  const sx = s.ancho ? r.ancho / s.ancho : 1
+  const sy = s.alto ? r.alto / s.alto : 1
+  return s.puntos.map(p => ({
+    x: r.x + (p.x - s.x) * sx,
+    y: r.y + (p.y - s.y) * sy,
+  }))
+}
+
+function dPoligono(puntos) {
+  return puntos.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + ' Z'
+}
+
+function cajaDePuntos(puntos) {
+  const xs = puntos.map(p => p.x)
+  const ys = puntos.map(p => p.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, ancho: Math.max(...xs) - x, alto: Math.max(...ys) - y }
+}
+
+const seccionConMangos = computed(() => {
+  if (props.modo !== 'editar' || !props.seccionActiva) {
+    return null
+  }
+  return props.lugar.secciones.find(s => s.id === props.seccionActiva) ?? null
+})
+
+function mangosDe(s) {
+  const r = rectDe(s)
+  const x2 = r.x + r.ancho
+  const y2 = r.y + r.alto
+  const mx = r.x + r.ancho / 2
+  const my = r.y + r.alto / 2
+  return [
+    { tipo: 'nw', x: r.x, y: r.y, cursor: 'nwse-resize' },
+    { tipo: 'n', x: mx, y: r.y, cursor: 'ns-resize' },
+    { tipo: 'ne', x: x2, y: r.y, cursor: 'nesw-resize' },
+    { tipo: 'e', x: x2, y: my, cursor: 'ew-resize' },
+    { tipo: 'se', x: x2, y: y2, cursor: 'nwse-resize' },
+    { tipo: 's', x: mx, y: y2, cursor: 'ns-resize' },
+    { tipo: 'sw', x: r.x, y: y2, cursor: 'nesw-resize' },
+    { tipo: 'w', x: r.x, y: my, cursor: 'ew-resize' },
+  ]
+}
+
+function aplicarRect(tipo, original, dx, dy) {
+  let { x, y, ancho, alto } = original
+  if (tipo === 'mover') {
+    x += dx
+    y += dy
+  } else {
+    if (tipo.includes('w')) {
+      x += dx
+      ancho -= dx
+    }
+    if (tipo.includes('e')) {
+      ancho += dx
+    }
+    if (tipo.includes('n')) {
+      y += dy
+      alto -= dy
+    }
+    if (tipo.includes('s')) {
+      alto += dy
+    }
+  }
+  if (ancho < 20) {
+    if (tipo.includes('w')) {
+      x -= 20 - ancho
+    }
+    ancho = 20
+  }
+  if (alto < 20) {
+    if (tipo.includes('n')) {
+      y -= 20 - alto
+    }
+    alto = 20
+  }
+  x = Math.min(Math.max(0, x), props.lugar.ancho - ancho)
+  y = Math.min(Math.max(0, y), props.lugar.alto - alto)
+  return { x: Math.round(x), y: Math.round(y), ancho: Math.round(ancho), alto: Math.round(alto) }
+}
 
 function pos(p) {
   if (arrastre.value?.id === p.id) return arrastre.value.actual
-  return movidas.value[p.id] ?? { x: p.x, y: p.y }
+  if (movidas.value[p.id]) return movidas.value[p.id]
+  const a = arrastreSeccion.value
+  if (a?.id === p.seccion_id && a.tipo === 'mover') {
+    return { x: p.x + (a.actual.x - a.original.x), y: p.y + (a.actual.y - a.original.y) }
+  }
+  if (seccionMovida.value?.id === p.seccion_id) {
+    const s = props.lugar.secciones.find(sec => sec.id === p.seccion_id)
+    if (s) {
+      return { x: p.x + (seccionMovida.value.x - s.x), y: p.y + (seccionMovida.value.y - s.y) }
+    }
+  }
+  return { x: p.x, y: p.y }
 }
 
 const rectDibujo = computed(() => {
-  if (dibujo.value) {
+  if (dibujo.value?.tipo === 'rect') {
     const { inicio: a, actual: b } = dibujo.value
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), ancho: Math.abs(a.x - b.x), alto: Math.abs(a.y - b.y) }
   }
+  if (dibujo.value?.tipo === 'dedo') {
+    return null
+  }
+  if (props.borrador?.puntos?.length >= 3) {
+    return null
+  }
   return props.borrador
+})
+
+const trazoDedo = computed(() => {
+  if (dibujo.value?.tipo === 'dedo' && dibujo.value.puntos.length >= 2) {
+    return dibujo.value.puntos
+  }
+  if (props.borrador?.puntos?.length >= 3) {
+    return props.borrador.puntos
+  }
+  return null
 })
 
 function alPresionarMesa(p, evento) {
@@ -273,11 +456,35 @@ function alPresionarMesa(p, evento) {
   arrastre.value = { id: p.id, inicio: punto(evento), actual: { x: p.x, y: p.y }, desde: { x: p.x, y: p.y }, movio: false }
 }
 
+function empezarArrastreSeccion(s, tipo, evento) {
+  svg.value.setPointerCapture(evento.pointerId)
+  const original = { ...rectDe(s) }
+  arrastreSeccion.value = {
+    id: s.id,
+    tipo,
+    inicio: punto(evento),
+    original,
+    actual: { ...original },
+    movio: false,
+  }
+}
+
+function alPresionarSeccion(s, evento) {
+  if (props.modo !== 'editar') return
+  empezarArrastreSeccion(s, 'mover', evento)
+}
+
+function alPresionarMango(s, tipo, evento) {
+  empezarArrastreSeccion(s, tipo, evento)
+}
+
 function alPresionarFondo(evento) {
-  if (props.modo !== 'dibujar') return
+  if (props.modo !== 'dibujar' && props.modo !== 'dibujar-dedo') return
   svg.value.setPointerCapture(evento.pointerId)
   const inicio = punto(evento)
-  dibujo.value = { inicio, actual: inicio }
+  dibujo.value = props.modo === 'dibujar-dedo'
+    ? { tipo: 'dedo', puntos: [inicio] }
+    : { tipo: 'rect', inicio, actual: inicio }
 }
 
 function alMover(evento) {
@@ -288,8 +495,21 @@ function alMover(evento) {
     const dy = actual.y - a.inicio.y
     if (Math.abs(dx) + Math.abs(dy) > 3) a.movio = true
     a.actual = { x: a.desde.x + dx, y: a.desde.y + dy }
-  } else if (dibujo.value) {
+  } else if (arrastreSeccion.value) {
+    const actual = punto(evento)
+    const a = arrastreSeccion.value
+    const dx = actual.x - a.inicio.x
+    const dy = actual.y - a.inicio.y
+    if (Math.abs(dx) + Math.abs(dy) > 3) a.movio = true
+    a.actual = aplicarRect(a.tipo, a.original, dx, dy)
+  } else if (dibujo.value?.tipo === 'rect') {
     dibujo.value.actual = punto(evento)
+  } else if (dibujo.value?.tipo === 'dedo') {
+    const p = punto(evento)
+    const ultimo = dibujo.value.puntos[dibujo.value.puntos.length - 1]
+    if (Math.abs(p.x - ultimo.x) + Math.abs(p.y - ultimo.y) >= 6) {
+      dibujo.value.puntos.push(p)
+    }
   }
 }
 
@@ -302,16 +522,34 @@ function alSoltar() {
       ignorarClick = true
       emit('mover-mesa', { id: a.id, ...a.actual })
     }
-  } else if (dibujo.value) {
+  } else if (arrastreSeccion.value) {
+    const a = arrastreSeccion.value
+    arrastreSeccion.value = null
+    if (a.movio) {
+      seccionMovida.value = { id: a.id, ...a.actual }
+      ignorarClick = true
+      emit('actualizar-seccion', { id: a.id, ...a.actual })
+    }
+  } else if (dibujo.value?.tipo === 'rect') {
     const r = rectDibujo.value
     dibujo.value = null
     ignorarClick = true
     if (r.ancho >= 20 && r.alto >= 20) emit('dibujar-seccion', r)
+  } else if (dibujo.value?.tipo === 'dedo') {
+    const puntos = dibujo.value.puntos
+    dibujo.value = null
+    ignorarClick = true
+    if (puntos.length < 3) return
+    const caja = cajaDePuntos(puntos)
+    if (caja.ancho >= 20 && caja.alto >= 20) {
+      emit('dibujar-seccion', { ...caja, puntos })
+    }
   }
 }
 
 function cancelarArrastre() {
   arrastre.value = null
+  arrastreSeccion.value = null
   dibujo.value = null
 }
 

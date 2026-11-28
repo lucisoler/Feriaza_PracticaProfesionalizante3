@@ -12,9 +12,10 @@ class Seccion extends Model
 
     /** Separación entre centros de mesas al distribuirlas en grilla (unidades del plano). */
     public const PASO_X = 34;
+
     public const PASO_Y = 26;
 
-    protected $fillable = ['lugar_id', 'nombre', 'categoria_id', 'disponible', 'x', 'y', 'ancho', 'alto'];
+    protected $fillable = ['lugar_id', 'nombre', 'categoria_id', 'disponible', 'x', 'y', 'ancho', 'alto', 'puntos'];
 
     protected $casts = [
         'disponible' => 'boolean',
@@ -22,6 +23,7 @@ class Seccion extends Model
         'y' => 'integer',
         'ancho' => 'integer',
         'alto' => 'integer',
+        'puntos' => 'array',
     ];
 
     public function lugar(): BelongsTo
@@ -41,8 +43,38 @@ class Seccion extends Model
 
     public function contiene(int $x, int $y): bool
     {
+        if (is_array($this->puntos) && count($this->puntos) >= 3) {
+            return $this->puntoEnPoligono($x, $y);
+        }
+
         return $x >= $this->x && $x <= $this->x + $this->ancho
             && $y >= $this->y && $y <= $this->y + $this->alto;
+    }
+
+    /**
+     * Ray casting: el punto está dentro si un rayo horizontal cruza
+     * un número impar de aristas del polígono.
+     */
+    private function puntoEnPoligono(int $x, int $y): bool
+    {
+        $dentro = false;
+        $n = count($this->puntos);
+
+        for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
+            $xi = (float) $this->puntos[$i]['x'];
+            $yi = (float) $this->puntos[$i]['y'];
+            $xj = (float) $this->puntos[$j]['x'];
+            $yj = (float) $this->puntos[$j]['y'];
+
+            $cruza = ($yi > $y) !== ($yj > $y)
+                && $x < ($xj - $xi) * ($y - $yi) / (($yj - $yi) ?: 1) + $xi;
+
+            if ($cruza) {
+                $dentro = ! $dentro;
+            }
+        }
+
+        return $dentro;
     }
 
     /**
@@ -66,8 +98,11 @@ class Seccion extends Model
             for ($c = 0; $c < $columnas && count($libres) < $cantidad; $c++) {
                 $punto = ['x' => $inicioX + $c * self::PASO_X, 'y' => $inicioY + $f * self::PASO_Y];
 
-                $pisa = collect($ocupadas)->contains(fn ($o) =>
-                    abs($o['x'] - $punto['x']) < self::PASO_X - 6 && abs($o['y'] - $punto['y']) < self::PASO_Y - 6
+                if (! $this->contiene($punto['x'], $punto['y'])) {
+                    continue;
+                }
+
+                $pisa = collect($ocupadas)->contains(fn ($o) => abs($o['x'] - $punto['x']) < self::PASO_X - 6 && abs($o['y'] - $punto['y']) < self::PASO_Y - 6
                 );
 
                 if (! $pisa) {

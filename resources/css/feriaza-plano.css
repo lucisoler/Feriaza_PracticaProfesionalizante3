@@ -32,7 +32,8 @@
     }
 
     .fz-plano-agregar,
-    .fz-plano-dibujar {
+    .fz-plano-dibujar,
+    .fz-plano-dibujar-dedo {
         cursor: crosshair;
     }
 
