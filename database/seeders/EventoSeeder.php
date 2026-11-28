@@ -11,7 +11,7 @@ class EventoSeeder extends Seeder
     /**
      * Eventos de prueba (RNF-18): uno abierto para inscribirse,
      * uno cerrado (ya pasó) y uno en borrador, repartidos entre la Plaza
-     * Central y el Pulmón Verde. Requiere LugarSeeder.
+     * Central, el Pulmón Verde y la Virgen del Valle. Requiere LugarSeeder.
      */
     public function run(): void
     {
@@ -48,6 +48,14 @@ class EventoSeeder extends Seeder
                 'fecha_inicio' => now()->addDays(15)->toDateString(),
                 'fecha_fin' => now()->addDays(15)->toDateString(),
                 'hora_inicio' => '17:30',
+                'estado' => 'abierto',
+            ],
+            [
+                'nombre' => 'Feria de la Virgen del Valle',
+                'lugar_id' => $lugares['virgen-del-valle'],
+                'fecha_inicio' => now()->addDays(20)->toDateString(),
+                'fecha_fin' => now()->addDays(21)->toDateString(),
+                'hora_inicio' => '16:00',
                 'estado' => 'abierto',
             ],
         ];
