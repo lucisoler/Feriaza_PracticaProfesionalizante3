@@ -23,7 +23,9 @@ class PlanoCoordinadorTest extends TestCase
     use RefreshDatabase;
 
     private User $coordinador;
+
     private Lugar $plaza;
+
     private Seccion $artesanos;
 
     protected function setUp(): void
@@ -32,21 +34,40 @@ class PlanoCoordinadorTest extends TestCase
         $this->seed([CategoriaSeeder::class, LugarSeeder::class]);
         $this->coordinador = User::factory()->create();
         $this->plaza = Lugar::where('slug', 'plaza-central')->firstOrFail();
-        $this->artesanos = Seccion::where('nombre', 'Vereda norte')->firstOrFail();
+        $this->artesanos = $this->seccion('Vereda norte', 'Artesanos', 290, 8, 420, 80);
+        $this->seccion('Costado oeste', 'Masas', 176, 190, 80, 340);
+        $this->seccion('Monumento central', null, 420, 280, 160, 130, false);
     }
 
-    public function test_los_dos_lugares_tienen_su_plano(): void
+    private function seccion(string $nombre, ?string $categoria, int $x, int $y, int $ancho, int $alto, bool $disponible = true): Seccion
     {
-        $this->assertSame(['plaza-central', 'pulmon-verde'], Lugar::orderBy('id')->pluck('slug')->all());
+        return Seccion::create([
+            'lugar_id' => $this->plaza->id,
+            'nombre' => $nombre,
+            'categoria_id' => $categoria ? Categoria::where('nombre', $categoria)->value('id') : null,
+            'disponible' => $disponible,
+            'x' => $x,
+            'y' => $y,
+            'ancho' => $ancho,
+            'alto' => $alto,
+        ]);
+    }
+
+    public function test_los_lugares_tienen_su_plano(): void
+    {
+        $this->assertSame(
+            ['plaza-central', 'pulmon-verde', 'virgen-del-valle'],
+            Lugar::orderBy('id')->pluck('slug')->all()
+        );
 
         $this->actingAs($this->coordinador)
-            ->get('/coordinador/plano?lugar=pulmon-verde')
+            ->get('/coordinador/plano?lugar=virgen-del-valle')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Coordinador/Plano')
-                ->where('lugar.slug', 'pulmon-verde')
+                ->where('lugar.slug', 'virgen-del-valle')
                 ->has('lugar.secciones')
-                ->has('lugares', 2));
+                ->has('lugares', 3));
     }
 
     public function test_las_categorias_tienen_color_distintivo(): void
@@ -103,6 +124,30 @@ class PlanoCoordinadorTest extends TestCase
         $this->assertTrue($mesas->every(fn ($p) => $this->artesanos->contiene($p->x, $p->y)));
     }
 
+    public function test_al_mover_una_seccion_mueve_sus_mesas(): void
+    {
+        $mesa = Puesto::create([
+            'lugar_id' => $this->plaza->id,
+            'seccion_id' => $this->artesanos->id,
+            'numero' => 1,
+            'x' => $this->artesanos->x + 20,
+            'y' => $this->artesanos->y + 10,
+        ]);
+
+        $this->actingAs($this->coordinador)
+            ->patch("/coordinador/secciones/{$this->artesanos->id}", [
+                'x' => $this->artesanos->x + 40,
+                'y' => $this->artesanos->y + 15,
+                'ancho' => $this->artesanos->ancho,
+                'alto' => $this->artesanos->alto,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($this->artesanos->x + 40, $this->artesanos->fresh()->x);
+        $this->assertSame($mesa->x + 40, $mesa->fresh()->x);
+        $this->assertSame($mesa->y + 15, $mesa->fresh()->y);
+    }
+
     public function test_al_mover_una_mesa_cambia_de_seccion(): void
     {
         $masas = Seccion::where('nombre', 'Costado oeste')->firstOrFail();
@@ -128,6 +173,62 @@ class PlanoCoordinadorTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('secciones', ['nombre' => 'Obra en construcción', 'disponible' => false]);
+    }
+
+    public function test_crea_una_seccion_dibujada_a_dedo(): void
+    {
+        $this->actingAs($this->coordinador)
+            ->post('/coordinador/secciones', [
+                'lugar_id' => $this->plaza->id,
+                'nombre' => 'Prado irregular',
+                'categoria_id' => Categoria::where('nombre', 'Artesanos')->value('id'),
+                'disponible' => true,
+                'x' => 100, 'y' => 100, 'ancho' => 200, 'alto' => 160,
+                'puntos' => [
+                    ['x' => 100, 'y' => 100],
+                    ['x' => 300, 'y' => 120],
+                    ['x' => 280, 'y' => 260],
+                    ['x' => 110, 'y' => 240],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $seccion = Seccion::where('nombre', 'Prado irregular')->firstOrFail();
+        $this->assertCount(4, $seccion->puntos);
+        $this->assertTrue($seccion->contiene(180, 170));
+        $this->assertFalse($seccion->contiene(10, 10));
+    }
+
+    public function test_gira_un_area_y_mueve_sus_mesas(): void
+    {
+        $mesa = Puesto::create([
+            'lugar_id' => $this->plaza->id,
+            'seccion_id' => $this->artesanos->id,
+            'numero' => 1,
+            'x' => 400,
+            'y' => 40,
+        ]);
+
+        $this->actingAs($this->coordinador)
+            ->patch('/coordinador/secciones/'.$this->artesanos->id, [
+                'x' => 290,
+                'y' => 8,
+                'ancho' => 420,
+                'alto' => 80,
+                'puntos' => [
+                    ['x' => 290, 'y' => 8],
+                    ['x' => 710, 'y' => 8],
+                    ['x' => 710, 'y' => 88],
+                    ['x' => 290, 'y' => 88],
+                ],
+                'puestos' => [
+                    ['id' => $mesa->id, 'x' => 410, 'y' => 50],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(410, $mesa->fresh()->x);
+        $this->assertSame(50, $mesa->fresh()->y);
     }
 
     public function test_una_seccion_no_puede_salirse_del_plano(): void

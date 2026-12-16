@@ -26,9 +26,13 @@ class InscripcionEventoWebTest extends TestCase
     use RefreshDatabase;
 
     private Lugar $plaza;
+
     private Evento $evento;
+
     private Feriante $artesano;
+
     private Puesto $mesaArtesanos;
+
     private Puesto $mesaMasas;
 
     protected function setUp(): void
@@ -56,9 +60,18 @@ class InscripcionEventoWebTest extends TestCase
 
     private function mesaEn(string $categoria, int $numero): Puesto
     {
-        $seccion = Seccion::where('lugar_id', $this->plaza->id)
-            ->where('categoria_id', Categoria::where('nombre', $categoria)->value('id'))
-            ->firstOrFail();
+        $categoriaId = Categoria::where('nombre', $categoria)->value('id');
+        $seccion = Seccion::firstOrCreate(
+            ['lugar_id' => $this->plaza->id, 'categoria_id' => $categoriaId],
+            [
+                'nombre' => $categoria,
+                'disponible' => true,
+                'x' => $categoria === 'Artesanos' ? 100 : 400,
+                'y' => 100,
+                'ancho' => 200,
+                'alto' => 120,
+            ],
+        );
 
         return Puesto::create([
             'lugar_id' => $this->plaza->id,

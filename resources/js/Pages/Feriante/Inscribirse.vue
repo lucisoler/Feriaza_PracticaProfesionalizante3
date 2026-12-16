@@ -90,7 +90,7 @@
 
             <label class="fz-check">
               <input v-model="form.acepta_reglamento" type="checkbox" />
-              <span>Acepto los términos y condiciones y confirmo mi asistencia. Sé que tengo que reconfirmar el puesto 72 horas antes y que la inasistencia o la falta de pago anulan mi cuenta.</span>
+              <span>Acepto los términos y condiciones y confirmo mi asistencia. La inasistencia puede anular mi cuenta.</span>
             </label>
             <span v-if="form.errors.acepta_reglamento" class="fz-error">{{ form.errors.acepta_reglamento }}</span>
 

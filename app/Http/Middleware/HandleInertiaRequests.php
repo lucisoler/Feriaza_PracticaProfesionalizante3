@@ -40,6 +40,16 @@ class HandleInertiaRequests extends Middleware
             'avisos' => fn () => Auth::check()
                 ? Aviso::whereNull('leido_at')->latest()->limit(20)->get(['id', 'mensaje', 'created_at'])
                 : [],
+
+            // Número del coordinador para consultas por WhatsApp (solo dígitos para wa.me)
+            'whatsapp' => fn () => $this->whatsappCoordinador(),
         ];
+    }
+
+    private function whatsappCoordinador(): ?string
+    {
+        $limpio = preg_replace('/\D+/', '', (string) config('feria.whatsapp_coordinador'));
+
+        return $limpio !== '' ? $limpio : null;
     }
 }

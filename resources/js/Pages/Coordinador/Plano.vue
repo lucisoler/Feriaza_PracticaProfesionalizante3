@@ -18,13 +18,6 @@
           <p v-if="$page.props.flash?.success" class="fz-aviso">{{ $page.props.flash.success }}</p>
           <p v-for="(e, clave) in erroresPlano" :key="clave" class="fz-error" role="alert">{{ e }}</p>
 
-          <!-- Herramientas -->
-          <div class="fz-herramientas" role="toolbar" aria-label="Herramientas del plano">
-            <button v-for="h in herramientas" :key="h.modo" type="button" class="fz-herramienta"
-              :class="{ 'fz-herramienta-actual': modo === h.modo }" :aria-pressed="modo === h.modo" @click="cambiarModo(h.modo)">
-              {{ h.texto }}
-            </button>
-          </div>
           <p class="fz-secundario" style="margin: 0 0 0.75rem">{{ ayudaModo }}</p>
 
           <div class="fz-plano-grilla">
@@ -42,7 +35,10 @@
                 @deseleccionar="deseleccionar"
                 @agregar-mesa="agregarMesa"
                 @mover-mesa="moverMesa"
+                @actualizar-seccion="actualizarSeccion"
                 @dibujar-seccion="r => { borrador = r; deseleccionar() }"
+                @actualizar-borrador="r => { borrador = r }"
+                @cambiar-modo="cambiarModo"
               />
             </div>
 
@@ -126,10 +122,10 @@
               <div v-else class="fz-caja">
                 <h2 class="fz-subtitulo">Cómo armar la feria</h2>
                 <ol class="fz-pasos-ayuda">
-                  <li>Con <strong>Dibujar sección</strong> marcá un rectángulo en el plano y asignale una categoría (toma su color).</li>
-                  <li>Marcá como <strong>no disponible</strong> lo que no se usa: monumento, juegos, laguna… se ve negro con rayas grises.</li>
+                  <li>El plano arranca limpio. Con <strong>Dibujar cuadrado</strong> o <strong>Dibujar a dedo</strong> marcá cada zona del evento y asignale una categoría.</li>
+                  <li>Marcá como <strong>no disponible</strong> lo que no se usa: se ve negro con rayas grises.</li>
                   <li>Elegí una sección y usá <strong>Distribuir</strong>, o con <strong>Agregar mesa</strong> tocá donde va cada una.</li>
-                  <li>Con <strong>Seleccionar y mover</strong> arrastrá las mesas para acomodarlas.</li>
+                  <li>Con <strong>Seleccionar y mover</strong> arrastrá las mesas para acomodarlas. Esa organización es la que ven los feriantes al inscribirse.</li>
                 </ol>
               </div>
 
@@ -179,21 +175,23 @@ const erroresPlano = computed(() => {
   return Object.fromEntries(Object.entries({ seccion, puesto }).filter(([, v]) => v))
 })
 
-const herramientas = [
-  { modo: 'editar', texto: 'Seleccionar y mover' },
-  { modo: 'agregar', texto: 'Agregar mesa' },
-  { modo: 'dibujar', texto: 'Dibujar sección' },
-]
 const modo = ref('editar')
 const ayudaModo = computed(() => ({
-  editar: 'Tocá una sección o una mesa para editarla. Arrastrá las mesas para moverlas.',
-  agregar: 'Tocá dentro de una sección disponible para poner una mesa nueva.',
-  dibujar: 'Presioná y arrastrá sobre el plano para marcar el rectángulo de la sección.',
+  editar: 'Seleccioná un área para moverla o estirarla. El círculo de arriba la gira.',
+  agregar: 'Tocá dentro de un área disponible para poner una mesa.',
+  dibujar: 'Arrastrá para dibujar un rectángulo.',
+  'dibujar-ovalo': 'Arrastrá para dibujar un óvalo ancho.',
+  'dibujar-triangulo': 'Arrastrá para dibujar un triángulo.',
+  'dibujar-lapiz': 'Trazá el área con el lápiz.',
+  'dibujar-dedo': 'Trazá el área con el lápiz.',
+  girar: 'Arrastrá el círculo de arriba del área para inclinarla.',
 }[modo.value]))
 
 function cambiarModo(m) {
   modo.value = m
-  if (m !== 'dibujar') borrador.value = null
+  if (m === 'agregar') {
+    borrador.value = null
+  }
 }
 
 // Selección por id, para que siga apuntando a los datos nuevos después de cada recarga
@@ -243,6 +241,11 @@ function guardarSeccion() {
   formSeccion
     .transform(d => ({ nombre: d.nombre, categoria_id: d.categoria_id, disponible: !d.no_disponible }))
     .patch(`/coordinador/secciones/${seccionActivaId.value}`, opciones)
+}
+
+function actualizarSeccion(payload) {
+  const { id, ...datos } = payload
+  router.patch(`/coordinador/secciones/${id}`, datos, opciones)
 }
 
 const formNueva = useForm({ nombre: '', categoria_id: null, no_disponible: false })
