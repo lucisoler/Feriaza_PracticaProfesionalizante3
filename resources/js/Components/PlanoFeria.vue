@@ -5,7 +5,30 @@
       <button type="button" class="fz-boton-chico" :aria-pressed="vista === 'satelite'" @click="vista = 'satelite'">Satélite</button>
     </div>
     <div class="fz-plano" :class="{ 'fz-plano-ajustado': ajustado }">
-    <div class="fz-plano-relativo">
+    <div class="fz-plano-relativo" @keydown.escape="menuFiguraAbierto = false">
+    <div v-if="esEditor" class="fz-plano-barra" role="toolbar" aria-label="Herramientas del plano">
+      <button type="button" title="Seleccionar área" :aria-pressed="modo === 'editar'" @click="emit('cambiar-modo', 'editar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14l6 2-2 6-4-8z"/></svg>
+      </button>
+      <button type="button" title="Añadir mesa" :aria-pressed="modo === 'agregar'" @click="emit('cambiar-modo', 'agregar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="1"/><path d="M12 8V4M8 12h8"/></svg>
+      </button>
+      <button type="button" title="Rectángulo" :aria-pressed="modo === 'dibujar'" @click="emit('cambiar-modo', 'dibujar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+      </button>
+      <button type="button" title="Óvalo ancho" :aria-pressed="modo === 'dibujar-ovalo'" @click="emit('cambiar-modo', 'dibujar-ovalo')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="5"/></svg>
+      </button>
+      <button type="button" title="Triángulo" :aria-pressed="modo === 'dibujar-triangulo'" @click="emit('cambiar-modo', 'dibujar-triangulo')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4l9 16H3z"/></svg>
+      </button>
+      <button type="button" title="Lápiz: dibujar área" :aria-pressed="modo === 'dibujar-lapiz' || modo === 'dibujar-dedo'" @click="emit('cambiar-modo', 'dibujar-lapiz')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5 4 20z"/><path d="M13 7.5 16.5 11"/></svg>
+      </button>
+      <button type="button" title="Girar o inclinar área" :aria-pressed="modo === 'girar'" :disabled="!seccionActiva && !borrador" @click="emit('cambiar-modo', 'girar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 4v6h-6"/></svg>
+      </button>
+    </div>
     <svg
       ref="svg"
       :viewBox="`0 0 ${lugar.ancho} ${lugar.alto}`"
@@ -100,32 +123,99 @@
         <title>{{ etiquetaMesa(p) }}</title>
       </g>
 
-      <!-- Sección que se está dibujando o que espera nombre -->
+      <!-- Figura que se está dibujando -->
       <path
-        v-if="trazoDedo"
-        :d="dPoligono(trazoDedo)"
+        v-if="poligonoDibujoActivo"
+        :d="dPoligono(poligonoDibujoActivo)"
         fill="#d9a21b" fill-opacity="0.18" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
         pointer-events="none"
       />
       <rect
-        v-else-if="rectDibujo"
-        :x="rectDibujo.x" :y="rectDibujo.y" :width="rectDibujo.ancho" :height="rectDibujo.alto"
+        v-else-if="rectDibujoActivo"
+        :x="rectDibujoActivo.x" :y="rectDibujoActivo.y" :width="rectDibujoActivo.ancho" :height="rectDibujoActivo.alto"
         fill="#d9a21b" fill-opacity="0.18" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
         pointer-events="none"
       />
 
-      <!-- Mangos para mover y redimensionar la sección elegida -->
-      <g v-if="modo === 'editar' && seccionConMangos" pointer-events="all">
+      <!-- Figura recién aparecida (pendiente de guardar): se puede clickear, mover y rotar -->
+      <g
+        v-if="esEditor && borrador && !dibujo"
+        class="fz-plano-borrador"
+        :class="`fz-plano-borrador-${accionBorradorActual}`"
+        @pointerdown.stop="alPresionarBorrador($event)"
+        @click.stop="alTocarBorrador"
+      >
+        <path
+          v-if="puntosBorrador"
+          :d="dPoligono(puntosBorrador)"
+          fill="#d9a21b" fill-opacity="0.22" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
+        />
         <rect
-          v-for="m in mangosDe(seccionConMangos)"
-          :key="m.tipo"
-          :x="m.x - 6" :y="m.y - 6" width="12" height="12"
-          fill="#fff" stroke="#d9a21b" stroke-width="2"
-          :style="{ cursor: m.cursor }"
-          @pointerdown.stop="alPresionarMango(seccionConMangos, m.tipo, $event)"
+          v-else-if="rectBorrador"
+          :x="rectBorrador.x" :y="rectBorrador.y" :width="rectBorrador.ancho" :height="rectBorrador.alto" rx="4"
+          fill="#d9a21b" fill-opacity="0.22" stroke="#d9a21b" stroke-width="3" stroke-dasharray="8 5"
         />
       </g>
+
+      <!-- Mangos para mover, redimensionar y girar la figura o sección elegida -->
+      <g v-if="esEditor && figuraConMangos" pointer-events="all">
+        <line
+          :x1="mangoRotar.cx" :y1="mangoRotar.cy" :x2="mangoRotar.x" :y2="mangoRotar.y"
+          stroke="#d9a21b" stroke-width="2"
+        />
+        <circle
+          :cx="mangoRotar.x" :cy="mangoRotar.y" r="9"
+          :fill="figuraConMangos.modo === 'rotar' ? '#d9a21b' : '#fff'"
+          :stroke="figuraConMangos.modo === 'rotar' ? '#1e2316' : '#d9a21b'"
+          stroke-width="2"
+          style="cursor: grab"
+          @pointerdown.stop="alPresionarMango(figuraConMangos, 'rotar', $event)"
+        />
+        <template v-if="figuraConMangos.modo === 'mover'">
+          <rect
+            v-for="m in mangosDe(figuraConMangos.rect)"
+            :key="m.tipo"
+            :x="m.x - 6" :y="m.y - 6" width="12" height="12"
+            fill="#fff" stroke="#d9a21b" stroke-width="2"
+            :style="{ cursor: m.cursor }"
+            @pointerdown.stop="alPresionarMango(figuraConMangos, m.tipo, $event)"
+          />
+        </template>
+      </g>
     </svg>
+      <!-- Menú rápido al hacer click sobre una figura (recién aparecida o seleccionada) -->
+      <div
+        v-if="esEditor && menuFiguraAbierto && figuraMenu"
+        class="fz-plano-menu-figura"
+        :style="estiloMenuFigura"
+        role="toolbar"
+        aria-label="Opciones de la figura"
+        @pointerdown.stop
+        @click.stop
+      >
+        <button
+          type="button"
+          class="fz-plano-menu-boton"
+          :aria-pressed="figuraMenu.modo === 'rotar'"
+          @click="activarAccionFigura('rotar')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.2-5.5" /><path d="M20 4v6h-6" />
+          </svg>
+          <span>Rotar figura</span>
+        </button>
+        <button
+          type="button"
+          class="fz-plano-menu-boton"
+          :aria-pressed="figuraMenu.modo === 'mover'"
+          @click="activarAccionFigura('mover')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
+          </svg>
+          <span>Mover figura</span>
+        </button>
+      </div>
       <!-- Cuadro con los datos de la mesa seleccionada, ubicado encima de la mesa -->
       <div
         v-if="puestoSeleccionado && $slots.globo"
@@ -144,11 +234,7 @@ import { computed, ref, watch } from 'vue'
 import PlazaCentralBase from './planos/PlazaCentralBase.vue'
 import PulmonVerdeBase from './planos/PulmonVerdeBase.vue'
 import VirgenDelValleBase from './planos/VirgenDelValleBase.vue'
-const SATELITALES = {
-  'plaza-central': '/planos/plaza-central-satelite.jpg',
-  'pulmon-verde': '/planos/pulmon-verde-satelite.jpg',
-  'virgen-del-valle': '/planos/virgen-del-valle-satelite.jpg',
-}
+import { fotosSatelite } from '../planosFotos.js'
 
 const MESA_W = 26
 const MESA_H = 18
@@ -178,7 +264,10 @@ const props = defineProps({
   ajustado: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['elegir-mesa', 'elegir-seccion', 'agregar-mesa', 'mover-mesa', 'actualizar-seccion', 'dibujar-seccion', 'deseleccionar'])
+const emit = defineEmits(['elegir-mesa', 'elegir-seccion', 'agregar-mesa', 'mover-mesa', 'actualizar-seccion', 'dibujar-seccion', 'actualizar-borrador', 'deseleccionar', 'cambiar-modo'])
+
+const MODOS_EDITOR = ['editar', 'agregar', 'dibujar', 'dibujar-ovalo', 'dibujar-triangulo', 'dibujar-lapiz', 'dibujar-dedo', 'girar']
+const esEditor = computed(() => MODOS_EDITOR.includes(props.modo))
 
 // Cada plano en la página necesita su propio id de patrón
 const idRayas = `fz-rayas-${Math.random().toString(36).slice(2, 8)}`
@@ -187,7 +276,7 @@ const svg = ref(null)
 const vista = ref('plano')
 
 const base = computed(() => BASES[props.lugar.slug] ?? null)
-const fotoSatelital = computed(() => SATELITALES[props.lugar.slug] ?? SATELITALES['plaza-central'])
+const fotoSatelital = computed(() => fotosSatelite[props.lugar.slug] ?? fotosSatelite['plaza-central'])
 
 // Mesa seleccionada, para ubicar sobre ella el cuadro con sus datos
 const puestoSeleccionado = computed(() =>
@@ -249,7 +338,7 @@ function atenuada(p) {
 
 function esClickeable(p) {
   if (props.modo === 'elegir') return elegible(p)
-  return props.modo === 'editar' || props.modo === 'ver'
+  return props.modo === 'editar' || props.modo === 'ver' || props.modo === 'girar'
 }
 
 // Texto oscuro sobre colores claros y blanco sobre los oscuros
@@ -302,12 +391,39 @@ function punto(evento) {
 const movidas = ref({})
 watch(() => props.lugar.puestos, () => { movidas.value = {} })
 
-const arrastre = ref(null) // { id, inicio, actual, movio }
+const arrastre = ref(null) // { id, pointerId, inicio, actual, movio }
 const dibujo = ref(null)   // { inicio, actual }
-const arrastreSeccion = ref(null) // { id, tipo, inicio, original, actual, movio }
+const arrastreSeccion = ref(null) // { id, tipo, pointerId, inicio, original, actual, movio }
 const seccionMovida = ref(null)
+const arrastreBorrador = ref(null) // { tipo, pointerId, inicio, original, poligono, teniaPuntos, actual, movio }
+const borradorMovido = ref(null)
+const accionBorrador = ref('mover') // 'mover' | 'rotar'
+const menuFiguraAbierto = ref(false)
 
 watch(() => props.lugar.secciones, () => { seccionMovida.value = null })
+watch(() => props.borrador, (nuevo, anterior) => {
+  borradorMovido.value = null
+  if (!nuevo) {
+    menuFiguraAbierto.value = false
+    accionBorrador.value = 'mover'
+  } else if (!anterior) {
+    accionBorrador.value = 'mover'
+  }
+})
+watch(() => props.modo, m => {
+  if (m === 'girar') {
+    accionBorrador.value = 'rotar'
+  } else if (m === 'editar') {
+    accionBorrador.value = 'mover'
+  } else if (m === 'agregar' || m === 'ver' || m === 'elegir') {
+    menuFiguraAbierto.value = false
+  }
+})
+watch(() => props.seccionActiva, id => {
+  if (!id && !props.borrador) {
+    menuFiguraAbierto.value = false
+  }
+})
 
 function rectDe(s) {
   if (arrastreSeccion.value?.id === s.id) {
@@ -320,6 +436,9 @@ function rectDe(s) {
 }
 
 function puntosDe(s) {
+  if (arrastreSeccion.value?.id === s.id && arrastreSeccion.value.actual.puntos) {
+    return arrastreSeccion.value.actual.puntos
+  }
   if (!Array.isArray(s.puntos) || s.puntos.length < 3) {
     return null
   }
@@ -335,6 +454,50 @@ function puntosDe(s) {
   }))
 }
 
+function poligonoDe(s) {
+  const p = puntosDe(s)
+  if (p) {
+    return p
+  }
+  const r = rectDe(s)
+  return [
+    { x: r.x, y: r.y },
+    { x: r.x + r.ancho, y: r.y },
+    { x: r.x + r.ancho, y: r.y + r.alto },
+    { x: r.x, y: r.y + r.alto },
+  ]
+}
+
+function rotarPunto(p, cx, cy, rad) {
+  const dx = p.x - cx
+  const dy = p.y - cy
+  return {
+    x: cx + dx * Math.cos(rad) - dy * Math.sin(rad),
+    y: cy + dx * Math.sin(rad) + dy * Math.cos(rad),
+  }
+}
+
+function ovaloDeRect(r, n = 28) {
+  const cx = r.x + r.ancho / 2
+  const cy = r.y + r.alto / 2
+  const rx = r.ancho / 2
+  const ry = r.alto / 2
+  const pts = []
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2
+    pts.push({ x: Math.round(cx + rx * Math.cos(a)), y: Math.round(cy + ry * Math.sin(a)) })
+  }
+  return pts
+}
+
+function trianguloDeRect(r) {
+  return [
+    { x: Math.round(r.x + r.ancho / 2), y: r.y },
+    { x: r.x + r.ancho, y: r.y + r.alto },
+    { x: r.x, y: r.y + r.alto },
+  ]
+}
+
 function dPoligono(puntos) {
   return puntos.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + ' Z'
 }
@@ -348,14 +511,93 @@ function cajaDePuntos(puntos) {
 }
 
 const seccionConMangos = computed(() => {
-  if (props.modo !== 'editar' || !props.seccionActiva) {
+  if ((props.modo !== 'editar' && props.modo !== 'girar') || !props.seccionActiva) {
     return null
   }
   return props.lugar.secciones.find(s => s.id === props.seccionActiva) ?? null
 })
 
-function mangosDe(s) {
-  const r = rectDe(s)
+const accionBorradorActual = computed(() => {
+  if (props.modo === 'girar') return 'rotar'
+  return accionBorrador.value
+})
+
+const borradorActivo = computed(() => {
+  if (arrastreBorrador.value) return arrastreBorrador.value.actual
+  if (borradorMovido.value) return borradorMovido.value
+  return props.borrador
+})
+
+const rectBorrador = computed(() => {
+  const b = borradorActivo.value
+  if (!b) return null
+  return { x: b.x, y: b.y, ancho: b.ancho, alto: b.alto }
+})
+
+const puntosBorrador = computed(() => {
+  const b = borradorActivo.value
+  return b?.puntos?.length >= 3 ? b.puntos : null
+})
+
+const figuraConMangos = computed(() => {
+  if (props.borrador && !dibujo.value && rectBorrador.value) {
+    return { tipo: 'borrador', rect: rectBorrador.value, modo: accionBorradorActual.value }
+  }
+  if (seccionConMangos.value) {
+    return {
+      tipo: 'seccion',
+      seccion: seccionConMangos.value,
+      rect: rectDe(seccionConMangos.value),
+      modo: props.modo === 'girar' ? 'rotar' : 'mover',
+    }
+  }
+  return null
+})
+
+const figuraMenu = computed(() => figuraConMangos.value)
+
+const estiloMenuFigura = computed(() => {
+  const fig = figuraMenu.value
+  if (!fig) return {}
+  const r = fig.rect
+  const izquierda = ((r.x + r.ancho / 2) / props.lugar.ancho) * 100
+  const corrimiento = izquierda < 18 ? '0%' : izquierda > 82 ? '-100%' : '-50%'
+  const topPct = r.y / props.lugar.alto
+  const bottomPct = (r.y + r.alto) / props.lugar.alto
+
+  if (topPct >= 0.25) {
+    return {
+      left: `${izquierda}%`,
+      top: `${topPct * 100}%`,
+      transform: `translate(${corrimiento}, calc(-100% - 10px))`,
+    }
+  }
+  if (bottomPct <= 0.82) {
+    return {
+      left: `${izquierda}%`,
+      top: `${bottomPct * 100}%`,
+      transform: `translate(${corrimiento}, 10px)`,
+    }
+  }
+  return {
+    left: `${izquierda}%`,
+    top: `${((r.y + r.alto / 2) / props.lugar.alto) * 100}%`,
+    transform: `translate(${corrimiento}, -50%)`,
+  }
+})
+
+const mangoRotar = computed(() => {
+  const fig = figuraConMangos.value
+  if (!fig) {
+    return { cx: 0, cy: 0, x: 0, y: 0 }
+  }
+  const r = fig.rect
+  const cx = r.x + r.ancho / 2
+  const cy = r.y + r.alto / 2
+  return { cx, cy, x: cx, y: r.y - 28 }
+})
+
+function mangosDe(r) {
   const x2 = r.x + r.ancho
   const y2 = r.y + r.alto
   const mx = r.x + r.ancho / 2
@@ -414,6 +656,12 @@ function pos(p) {
   if (arrastre.value?.id === p.id) return arrastre.value.actual
   if (movidas.value[p.id]) return movidas.value[p.id]
   const a = arrastreSeccion.value
+  if (a?.id === p.seccion_id && a.tipo === 'rotar' && a.mesasRotadas) {
+    const m = a.mesasRotadas.find(mesa => mesa.id === p.id)
+    if (m) {
+      return { x: m.x, y: m.y }
+    }
+  }
   if (a?.id === p.seccion_id && a.tipo === 'mover') {
     return { x: p.x + (a.actual.x - a.original.x), y: p.y + (a.actual.y - a.original.y) }
   }
@@ -426,65 +674,158 @@ function pos(p) {
   return { x: p.x, y: p.y }
 }
 
-const rectDibujo = computed(() => {
-  if (dibujo.value?.tipo === 'rect') {
+const rectDibujoActivo = computed(() => {
+  if (['rect', 'ovalo', 'triangulo'].includes(dibujo.value?.tipo)) {
     const { inicio: a, actual: b } = dibujo.value
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), ancho: Math.abs(a.x - b.x), alto: Math.abs(a.y - b.y) }
-  }
-  if (dibujo.value?.tipo === 'dedo') {
-    return null
-  }
-  if (props.borrador?.puntos?.length >= 3) {
-    return null
-  }
-  return props.borrador
-})
-
-const trazoDedo = computed(() => {
-  if (dibujo.value?.tipo === 'dedo' && dibujo.value.puntos.length >= 2) {
-    return dibujo.value.puntos
-  }
-  if (props.borrador?.puntos?.length >= 3) {
-    return props.borrador.puntos
   }
   return null
 })
 
+const poligonoDibujoActivo = computed(() => {
+  if (dibujo.value?.tipo === 'dedo' && dibujo.value.puntos.length >= 2) {
+    return dibujo.value.puntos
+  }
+  if (dibujo.value?.tipo === 'ovalo' && rectDibujoActivo.value) {
+    return ovaloDeRect(rectDibujoActivo.value)
+  }
+  if (dibujo.value?.tipo === 'triangulo' && rectDibujoActivo.value) {
+    return trianguloDeRect(rectDibujoActivo.value)
+  }
+  return null
+})
+
+function activarAccionFigura(accion) {
+  menuFiguraAbierto.value = false
+  if (props.borrador) {
+    accionBorrador.value = accion
+  }
+  emit('cambiar-modo', accion === 'rotar' ? 'girar' : 'editar')
+}
+
+function capturarPuntero(pointerId) {
+  try {
+    svg.value?.setPointerCapture(pointerId)
+  } catch {
+    // Algunos navegadores ignoran la captura si el puntero ya se soltó
+  }
+}
+
+function marcarIgnorarClick() {
+  ignorarClick = true
+  setTimeout(() => {
+    ignorarClick = false
+  }, 0)
+}
+
+function limitarPoligonoAlPlano(puntos, extraPuntos = null) {
+  const caja = cajaDePuntos(puntos)
+  let dx = 0
+  let dy = 0
+  if (caja.x < 0) dx = -caja.x
+  else if (caja.x + caja.ancho > props.lugar.ancho) dx = props.lugar.ancho - (caja.x + caja.ancho)
+  if (caja.y < 0) dy = -caja.y
+  else if (caja.y + caja.alto > props.lugar.alto) dy = props.lugar.alto - (caja.y + caja.alto)
+
+  const ajustados = puntos.map(p => ({
+    x: Math.round(Math.min(Math.max(p.x + dx, 0), props.lugar.ancho)),
+    y: Math.round(Math.min(Math.max(p.y + dy, 0), props.lugar.alto)),
+  }))
+
+  const extra = extraPuntos
+    ? extraPuntos.map(p => ({
+        ...p,
+        x: Math.round(Math.min(Math.max(p.x + dx, 0), props.lugar.ancho)),
+        y: Math.round(Math.min(Math.max(p.y + dy, 0), props.lugar.alto)),
+      }))
+    : null
+
+  return { ...cajaDePuntos(ajustados), puntos: ajustados, extra }
+}
+
 function alPresionarMesa(p, evento) {
   if (props.modo !== 'editar') return
-  svg.value.setPointerCapture(evento.pointerId)
-  arrastre.value = { id: p.id, inicio: punto(evento), actual: { x: p.x, y: p.y }, desde: { x: p.x, y: p.y }, movio: false }
+  arrastre.value = { id: p.id, pointerId: evento.pointerId, inicio: punto(evento), actual: { x: p.x, y: p.y }, desde: { x: p.x, y: p.y }, movio: false }
 }
 
 function empezarArrastreSeccion(s, tipo, evento) {
-  svg.value.setPointerCapture(evento.pointerId)
   const original = { ...rectDe(s) }
   arrastreSeccion.value = {
     id: s.id,
     tipo,
+    pointerId: evento.pointerId,
     inicio: punto(evento),
     original,
     actual: { ...original },
+    poligono: poligonoDe(s),
+    mesas: props.lugar.puestos.filter(p => p.seccion_id === s.id).map(p => ({ id: p.id, x: p.x, y: p.y })),
     movio: false,
   }
 }
 
+function empezarArrastreBorrador(tipo, evento) {
+  const b = borradorActivo.value
+  if (!b) return
+  const original = { x: b.x, y: b.y, ancho: b.ancho, alto: b.alto }
+  const teniaPuntos = Array.isArray(b.puntos) && b.puntos.length >= 3
+  const poligono = teniaPuntos
+    ? b.puntos.map(p => ({ ...p }))
+    : [
+        { x: original.x, y: original.y },
+        { x: original.x + original.ancho, y: original.y },
+        { x: original.x + original.ancho, y: original.y + original.alto },
+        { x: original.x, y: original.y + original.alto },
+      ]
+  arrastreBorrador.value = {
+    tipo,
+    pointerId: evento.pointerId,
+    inicio: punto(evento),
+    original,
+    actual: teniaPuntos ? { ...original, puntos: poligono } : { ...original },
+    poligono,
+    teniaPuntos,
+    movio: false,
+  }
+}
+
+function alPresionarBorrador(evento) {
+  if (!esEditor.value) return
+  empezarArrastreBorrador(accionBorradorActual.value, evento)
+}
+
 function alPresionarSeccion(s, evento) {
+  if (props.modo === 'girar') {
+    empezarArrastreSeccion(s, 'rotar', evento)
+    return
+  }
   if (props.modo !== 'editar') return
   empezarArrastreSeccion(s, 'mover', evento)
 }
 
-function alPresionarMango(s, tipo, evento) {
-  empezarArrastreSeccion(s, tipo, evento)
+function alPresionarMango(fig, tipo, evento) {
+  if (fig.tipo === 'borrador') {
+    empezarArrastreBorrador(tipo, evento)
+    return
+  }
+  empezarArrastreSeccion(fig.seccion, tipo, evento)
 }
 
 function alPresionarFondo(evento) {
-  if (props.modo !== 'dibujar' && props.modo !== 'dibujar-dedo') return
-  svg.value.setPointerCapture(evento.pointerId)
+  menuFiguraAbierto.value = false
+  const modosFigura = {
+    dibujar: 'rect',
+    'dibujar-ovalo': 'ovalo',
+    'dibujar-triangulo': 'triangulo',
+    'dibujar-lapiz': 'dedo',
+    'dibujar-dedo': 'dedo',
+  }
+  const tipo = modosFigura[props.modo]
+  if (!tipo) return
+  capturarPuntero(evento.pointerId)
   const inicio = punto(evento)
-  dibujo.value = props.modo === 'dibujar-dedo'
+  dibujo.value = tipo === 'dedo'
     ? { tipo: 'dedo', puntos: [inicio] }
-    : { tipo: 'rect', inicio, actual: inicio }
+    : { tipo, inicio, actual: inicio }
 }
 
 function alMover(evento) {
@@ -493,16 +834,66 @@ function alMover(evento) {
     const a = arrastre.value
     const dx = actual.x - a.inicio.x
     const dy = actual.y - a.inicio.y
-    if (Math.abs(dx) + Math.abs(dy) > 3) a.movio = true
+    if (!a.movio && Math.abs(dx) + Math.abs(dy) > 3) {
+      a.movio = true
+      menuFiguraAbierto.value = false
+      capturarPuntero(a.pointerId)
+    }
     a.actual = { x: a.desde.x + dx, y: a.desde.y + dy }
+  } else if (arrastreBorrador.value) {
+    const actual = punto(evento)
+    const a = arrastreBorrador.value
+    const dx = actual.x - a.inicio.x
+    const dy = actual.y - a.inicio.y
+    if (!a.movio && Math.abs(dx) + Math.abs(dy) > 3) {
+      a.movio = true
+      menuFiguraAbierto.value = false
+      capturarPuntero(a.pointerId)
+    }
+    if (a.tipo === 'rotar') {
+      const cx = a.original.x + a.original.ancho / 2
+      const cy = a.original.y + a.original.alto / 2
+      const rad = Math.atan2(actual.y - cy, actual.x - cx) - Math.atan2(a.inicio.y - cy, a.inicio.x - cx)
+      const rotados = a.poligono.map(p => rotarPunto(p, cx, cy, rad))
+      const { x, y, ancho, alto, puntos } = limitarPoligonoAlPlano(rotados)
+      a.actual = { x, y, ancho, alto, puntos }
+    } else {
+      const rect = aplicarRect(a.tipo, a.original, dx, dy)
+      if (a.teniaPuntos) {
+        const sx = a.original.ancho ? rect.ancho / a.original.ancho : 1
+        const sy = a.original.alto ? rect.alto / a.original.alto : 1
+        const puntos = a.poligono.map(p => ({
+          x: Math.round(rect.x + (p.x - a.original.x) * sx),
+          y: Math.round(rect.y + (p.y - a.original.y) * sy),
+        }))
+        a.actual = { ...rect, puntos }
+      } else {
+        a.actual = rect
+      }
+    }
   } else if (arrastreSeccion.value) {
     const actual = punto(evento)
     const a = arrastreSeccion.value
     const dx = actual.x - a.inicio.x
     const dy = actual.y - a.inicio.y
-    if (Math.abs(dx) + Math.abs(dy) > 3) a.movio = true
-    a.actual = aplicarRect(a.tipo, a.original, dx, dy)
-  } else if (dibujo.value?.tipo === 'rect') {
+    if (!a.movio && Math.abs(dx) + Math.abs(dy) > 3) {
+      a.movio = true
+      menuFiguraAbierto.value = false
+      capturarPuntero(a.pointerId)
+    }
+    if (a.tipo === 'rotar') {
+      const cx = a.original.x + a.original.ancho / 2
+      const cy = a.original.y + a.original.alto / 2
+      const rad = Math.atan2(actual.y - cy, actual.x - cx) - Math.atan2(a.inicio.y - cy, a.inicio.x - cx)
+      const rotados = a.poligono.map(p => rotarPunto(p, cx, cy, rad))
+      const mesasRot = a.mesas.map(m => ({ id: m.id, ...rotarPunto(m, cx, cy, rad) }))
+      const { x, y, ancho, alto, puntos, extra } = limitarPoligonoAlPlano(rotados, mesasRot)
+      a.actual = { x, y, ancho, alto, puntos }
+      a.mesasRotadas = extra
+    } else {
+      a.actual = aplicarRect(a.tipo, a.original, dx, dy)
+    }
+  } else if (dibujo.value?.tipo === 'rect' || dibujo.value?.tipo === 'ovalo' || dibujo.value?.tipo === 'triangulo') {
     dibujo.value.actual = punto(evento)
   } else if (dibujo.value?.tipo === 'dedo') {
     const p = punto(evento)
@@ -519,26 +910,42 @@ function alSoltar() {
     arrastre.value = null
     if (a.movio) {
       movidas.value = { ...movidas.value, [a.id]: a.actual }
-      ignorarClick = true
+      marcarIgnorarClick()
       emit('mover-mesa', { id: a.id, ...a.actual })
+    }
+  } else if (arrastreBorrador.value) {
+    const a = arrastreBorrador.value
+    arrastreBorrador.value = null
+    if (a.movio) {
+      borradorMovido.value = a.actual
+      marcarIgnorarClick()
+      emit('actualizar-borrador', a.actual)
     }
   } else if (arrastreSeccion.value) {
     const a = arrastreSeccion.value
     arrastreSeccion.value = null
     if (a.movio) {
       seccionMovida.value = { id: a.id, ...a.actual }
-      ignorarClick = true
-      emit('actualizar-seccion', { id: a.id, ...a.actual })
+      marcarIgnorarClick()
+      const payload = { id: a.id, ...a.actual }
+      if (a.tipo === 'rotar') {
+        payload.puestos = a.mesasRotadas
+      }
+      emit('actualizar-seccion', payload)
     }
-  } else if (dibujo.value?.tipo === 'rect') {
-    const r = rectDibujo.value
+  } else if (dibujo.value?.tipo === 'rect' || dibujo.value?.tipo === 'ovalo' || dibujo.value?.tipo === 'triangulo') {
+    const r = rectDibujoActivo.value
+    const tipo = dibujo.value.tipo
     dibujo.value = null
-    ignorarClick = true
-    if (r.ancho >= 20 && r.alto >= 20) emit('dibujar-seccion', r)
+    marcarIgnorarClick()
+    if (!r || r.ancho < 20 || r.alto < 20) return
+    if (tipo === 'ovalo') emit('dibujar-seccion', { ...r, puntos: ovaloDeRect(r) })
+    else if (tipo === 'triangulo') emit('dibujar-seccion', { ...cajaDePuntos(trianguloDeRect(r)), puntos: trianguloDeRect(r) })
+    else emit('dibujar-seccion', r)
   } else if (dibujo.value?.tipo === 'dedo') {
     const puntos = dibujo.value.puntos
     dibujo.value = null
-    ignorarClick = true
+    marcarIgnorarClick()
     if (puntos.length < 3) return
     const caja = cajaDePuntos(puntos)
     if (caja.ancho >= 20 && caja.alto >= 20) {
@@ -549,6 +956,7 @@ function alSoltar() {
 
 function cancelarArrastre() {
   arrastre.value = null
+  arrastreBorrador.value = null
   arrastreSeccion.value = null
   dibujo.value = null
 }
@@ -561,8 +969,17 @@ function alTocarMesa(p, teclado = false) {
     ignorarClick = false
     return
   }
+  menuFiguraAbierto.value = false
   if (props.modo === 'agregar') return
   if (esClickeable(p)) emit('elegir-mesa', p)
+}
+
+function alTocarBorrador() {
+  if (ignorarClick) {
+    ignorarClick = false
+    return
+  }
+  menuFiguraAbierto.value = true
 }
 
 function alTocarFondo(evento) {
@@ -570,9 +987,10 @@ function alTocarFondo(evento) {
     ignorarClick = false
     return
   }
+  menuFiguraAbierto.value = false
   // Fuera de una sección: el servidor responde que las mesas van dentro de una
   if (props.modo === 'agregar') emit('agregar-mesa', punto(evento))
-  else if (props.modo === 'editar' || props.modo === 'ver') emit('deseleccionar')
+  else if (props.modo === 'editar' || props.modo === 'girar' || props.modo === 'ver') emit('deseleccionar')
 }
 
 function alTocarSeccion(s, evento) {
@@ -582,8 +1000,9 @@ function alTocarSeccion(s, evento) {
   }
   if (props.modo === 'agregar') {
     emit('agregar-mesa', punto(evento))
-  } else if (props.modo === 'editar') {
+  } else if (props.modo === 'editar' || props.modo === 'girar') {
     emit('elegir-seccion', s)
+    menuFiguraAbierto.value = true
   } else if (props.modo === 'ver') {
     emit('deseleccionar')
   }

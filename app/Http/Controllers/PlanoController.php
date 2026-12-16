@@ -47,6 +47,8 @@ class PlanoController extends Controller
     public function updateSeccion(Request $request, Seccion $seccion): RedirectResponse
     {
         $data = $request->validate($this->reglasSeccion(parcial: true));
+        $puestosPayload = $data['puestos'] ?? null;
+        unset($data['puestos']);
 
         $rect = array_merge($seccion->only(['x', 'y', 'ancho', 'alto']), $data);
         $this->validarDentroDelPlano($seccion->lugar, $rect);
@@ -61,7 +63,14 @@ class PlanoController extends Controller
 
         $seccion->update($data);
 
-        if ($dx !== 0 || $dy !== 0) {
+        if (is_array($puestosPayload)) {
+            foreach ($puestosPayload as $punto) {
+                Puesto::query()
+                    ->whereKey($punto['id'])
+                    ->where('seccion_id', $seccion->id)
+                    ->update(['x' => $punto['x'], 'y' => $punto['y']]);
+            }
+        } elseif ($dx !== 0 || $dy !== 0) {
             foreach ($puestos as $puesto) {
                 $puesto->update(['x' => $puesto->x + $dx, 'y' => $puesto->y + $dy]);
             }
@@ -191,6 +200,10 @@ class PlanoController extends Controller
             'puntos' => 'nullable|array|min:3',
             'puntos.*.x' => 'required_with:puntos|numeric',
             'puntos.*.y' => 'required_with:puntos|numeric',
+            'puestos' => 'sometimes|array',
+            'puestos.*.id' => 'required|integer',
+            'puestos.*.x' => 'required|integer',
+            'puestos.*.y' => 'required|integer',
         ];
     }
 

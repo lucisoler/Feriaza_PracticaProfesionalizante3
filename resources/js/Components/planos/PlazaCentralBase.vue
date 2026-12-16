@@ -6,7 +6,7 @@
   -->
   <g aria-hidden="true">
     <rect width="1024" height="1024" fill="#f4efe0" />
-    <image :href="'/planos/plaza-central.jpg'" x="0" y="0" width="1024" height="1024" preserveAspectRatio="xMidYMid meet" />
+    <image :href="foto" x="0" y="0" width="1024" height="1024" preserveAspectRatio="xMidYMid meet" />
 
     <!-- Norte -->
     <g transform="translate(974 80)" fill="#1e2316">
@@ -15,3 +15,8 @@
     </g>
   </g>
 </template>
+
+<script setup>
+import { fotosPlano } from '../../planosFotos.js'
+const foto = fotosPlano['plaza-central']
+</script>

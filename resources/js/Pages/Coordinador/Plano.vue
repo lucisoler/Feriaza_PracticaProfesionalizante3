@@ -18,13 +18,6 @@
           <p v-if="$page.props.flash?.success" class="fz-aviso">{{ $page.props.flash.success }}</p>
           <p v-for="(e, clave) in erroresPlano" :key="clave" class="fz-error" role="alert">{{ e }}</p>
 
-          <!-- Herramientas -->
-          <div class="fz-herramientas" role="toolbar" aria-label="Herramientas del plano">
-            <button v-for="h in herramientas" :key="h.modo" type="button" class="fz-herramienta"
-              :class="{ 'fz-herramienta-actual': modo === h.modo }" :aria-pressed="modo === h.modo" @click="cambiarModo(h.modo)">
-              {{ h.texto }}
-            </button>
-          </div>
           <p class="fz-secundario" style="margin: 0 0 0.75rem">{{ ayudaModo }}</p>
 
           <div class="fz-plano-grilla">
@@ -44,6 +37,8 @@
                 @mover-mesa="moverMesa"
                 @actualizar-seccion="actualizarSeccion"
                 @dibujar-seccion="r => { borrador = r; deseleccionar() }"
+                @actualizar-borrador="r => { borrador = r }"
+                @cambiar-modo="cambiarModo"
               />
             </div>
 
@@ -180,23 +175,23 @@ const erroresPlano = computed(() => {
   return Object.fromEntries(Object.entries({ seccion, puesto }).filter(([, v]) => v))
 })
 
-const herramientas = [
-  { modo: 'editar', texto: 'Seleccionar y mover' },
-  { modo: 'agregar', texto: 'Agregar mesa' },
-  { modo: 'dibujar', texto: 'Dibujar cuadrado' },
-  { modo: 'dibujar-dedo', texto: 'Dibujar a dedo' },
-]
 const modo = ref('editar')
 const ayudaModo = computed(() => ({
-  editar: 'Tocá una sección o una mesa para editarla. Arrastrá la sección o sus esquinas para ubicarla en el mapa, y las mesas para acomodarlas.',
-  agregar: 'Tocá dentro de una sección disponible para poner una mesa nueva.',
-  dibujar: 'Presioná y arrastrá para marcar un rectángulo de sección.',
-  'dibujar-dedo': 'Presioná y deslizá el dedo o el mouse para trazar la forma de la sección.',
+  editar: 'Seleccioná un área para moverla o estirarla. El círculo de arriba la gira.',
+  agregar: 'Tocá dentro de un área disponible para poner una mesa.',
+  dibujar: 'Arrastrá para dibujar un rectángulo.',
+  'dibujar-ovalo': 'Arrastrá para dibujar un óvalo ancho.',
+  'dibujar-triangulo': 'Arrastrá para dibujar un triángulo.',
+  'dibujar-lapiz': 'Trazá el área con el lápiz.',
+  'dibujar-dedo': 'Trazá el área con el lápiz.',
+  girar: 'Arrastrá el círculo de arriba del área para inclinarla.',
 }[modo.value]))
 
 function cambiarModo(m) {
   modo.value = m
-  if (m !== 'dibujar' && m !== 'dibujar-dedo') borrador.value = null
+  if (m === 'agregar') {
+    borrador.value = null
+  }
 }
 
 // Selección por id, para que siga apuntando a los datos nuevos después de cada recarga
@@ -248,8 +243,9 @@ function guardarSeccion() {
     .patch(`/coordinador/secciones/${seccionActivaId.value}`, opciones)
 }
 
-function actualizarSeccion({ id, x, y, ancho, alto }) {
-  router.patch(`/coordinador/secciones/${id}`, { x, y, ancho, alto }, opciones)
+function actualizarSeccion(payload) {
+  const { id, ...datos } = payload
+  router.patch(`/coordinador/secciones/${id}`, datos, opciones)
 }
 
 const formNueva = useForm({ nombre: '', categoria_id: null, no_disponible: false })

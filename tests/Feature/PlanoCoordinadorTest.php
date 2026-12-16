@@ -199,6 +199,38 @@ class PlanoCoordinadorTest extends TestCase
         $this->assertFalse($seccion->contiene(10, 10));
     }
 
+    public function test_gira_un_area_y_mueve_sus_mesas(): void
+    {
+        $mesa = Puesto::create([
+            'lugar_id' => $this->plaza->id,
+            'seccion_id' => $this->artesanos->id,
+            'numero' => 1,
+            'x' => 400,
+            'y' => 40,
+        ]);
+
+        $this->actingAs($this->coordinador)
+            ->patch('/coordinador/secciones/'.$this->artesanos->id, [
+                'x' => 290,
+                'y' => 8,
+                'ancho' => 420,
+                'alto' => 80,
+                'puntos' => [
+                    ['x' => 290, 'y' => 8],
+                    ['x' => 710, 'y' => 8],
+                    ['x' => 710, 'y' => 88],
+                    ['x' => 290, 'y' => 88],
+                ],
+                'puestos' => [
+                    ['id' => $mesa->id, 'x' => 410, 'y' => 50],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(410, $mesa->fresh()->x);
+        $this->assertSame(50, $mesa->fresh()->y);
+    }
+
     public function test_una_seccion_no_puede_salirse_del_plano(): void
     {
         $this->actingAs($this->coordinador)

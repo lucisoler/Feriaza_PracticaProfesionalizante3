@@ -58,4 +58,32 @@ class MiCuentaWebTest extends TestCase
         $this->assertModelMissing($this->feriante);
         $this->assertGuest('feriante');
     }
+
+    public function test_comparte_whatsapp_limpio_en_pantallas_del_feriante(): void
+    {
+        config(['feria.whatsapp_coordinador' => '+54 9 3644-123456']);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Feriante/Login')
+                ->where('whatsapp', '5493644123456'));
+
+        $this->actingAs($this->feriante, 'feriante')
+            ->get('/mi-cuenta')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Feriante/MiCuenta')
+                ->where('whatsapp', '5493644123456'));
+    }
+
+    public function test_comparte_whatsapp_nulo_cuando_no_esta_configurado(): void
+    {
+        config(['feria.whatsapp_coordinador' => '']);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('whatsapp', null));
+    }
 }
